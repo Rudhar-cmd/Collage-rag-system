@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { readPdfPages } from "./pdfText";
 import "./ResumeReviewer.css";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -177,31 +178,8 @@ async function extractResumeText(file) {
     throw new Error("Choose a PDF or plain text (.txt) resume.");
   }
 
-  const [pdfjsLib, workerModule] = await Promise.all([
-    import("pdfjs-dist"),
-    import("pdfjs-dist/build/pdf.worker.min.mjs?url")
-  ]);
-  pdfjsLib.GlobalWorkerOptions.workerSrc = workerModule.default;
-  const loadingTask = pdfjsLib.getDocument({ data: await file.arrayBuffer() });
-  const pages = [];
-  let pdf;
-  try {
-    pdf = await loadingTask.promise;
-    if (pdf.numPages > MAX_PDF_PAGES) {
-      throw new Error(`This PDF has ${pdf.numPages} pages. Please use a resume of ${MAX_PDF_PAGES} pages or fewer.`);
-    }
-
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-      const page = await pdf.getPage(pageNumber);
-      const content = await page.getTextContent();
-      pages.push(content.items.map((item) => ("str" in item ? item.str : "")).join(" "));
-      page.cleanup();
-    }
-  } finally {
-    await loadingTask.destroy();
-  }
-
-  const text = pages.join("\n").trim();
+  const { pages } = await readPdfPages(file, { maxPages: MAX_PDF_PAGES });
+  const text = pages.map((page) => page.text.replace(/\n/g, " ")).join("\n").trim();
   if (!text) {
     throw new Error("No selectable text was found. This may be a scanned PDF; use a text-based PDF or paste the resume text into a .txt file.");
   }

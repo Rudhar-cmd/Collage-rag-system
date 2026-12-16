@@ -20,9 +20,7 @@ import test from "../test.png";
 
 import historyIcon from "../history.png";
 
-import ReactMarkdown from "react-markdown";
-
-import remarkGfm from "remark-gfm";
+import ChatMarkdown from "./components/ChatMarkdown";
 
 import PlacementAssistant from "./components/PlacementAssistant";
 
@@ -30,11 +28,24 @@ import Classes from "./components/Classes";
 
 import Dashboard from "./components/Dashboard";
 
+import { readPdfPages } from "./components/pdfText";
 import { getTimetableId } from "./components/timetableData";
 
 import "./App.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8003";
+const MAX_PDF_SIZE = 10 * 1024 * 1024;
+const MAX_PDF_PAGES = 30;
+const MAX_PDF_CHARACTERS = 24_000;
+const MAX_PDF_QUESTION_LENGTH = 2_000;
+
+function PaperclipIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m20 11.5-8.3 8.3a5 5 0 0 1-7.1-7.1l9.1-9.1a3.5 3.5 0 0 1 5 5l-9.1 9.1a2 2 0 0 1-2.8-2.8l8.3-8.3" />
+    </svg>
+  );
+}
 
 function SourceIcon({ size = 16 }) {
   return (
@@ -201,6 +212,13 @@ export default function App() {
   const [classTimetableId, setClassTimetableId] = useState("semester-7");
 
   const [loading, setLoading] = useState(false);
+  const [chatPdf, setChatPdf] = useState(null);
+  const [pdfReading, setPdfReading] = useState(false);
+  const [pdfError, setPdfError] = useState("");
+  const pdfInputRef = useRef(null);
+  const messageInputRef = useRef(null);
+  const pdfReadRef = useRef(null);
+  const chatRequestRef = useRef(null);
 
   // Syllabus
 
@@ -372,7 +390,24 @@ useEffect(() => {
 
   }
 
+  const clearChatPdf = useCallback(() => {
+    pdfReadRef.current?.abort();
+    pdfReadRef.current = null;
+    setChatPdf(null);
+    setPdfReading(false);
+    setPdfError("");
+  }, []);
+
+  const resetChatContext = useCallback(() => {
+    chatRequestRef.current?.abort();
+    chatRequestRef.current = null;
+    setLoading(false);
+    clearChatPdf();
+  }, [clearChatPdf]);
+
   const logout = useCallback(() => {
+
+    resetChatContext();
 
     localStorage.removeItem("token");
 
@@ -402,7 +437,7 @@ useEffect(() => {
 
     setSyllabusError("");
 
-  }, []);
+  }, [resetChatContext]);
 
   // --------------------------------------------------
 
@@ -410,11 +445,65 @@ useEffect(() => {
 
   // --------------------------------------------------
 
-  async function askQuestion(text = question) {
+  async function attachChatPdf(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
 
-    const cleanQuestion = text.trim();
+    clearChatPdf();
+    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) {
+      setPdfError("Choose a PDF file.");
+      return;
+    }
+    if (file.size > MAX_PDF_SIZE) {
+      setPdfError("Choose a PDF of 10 MB or less.");
+      return;
+    }
 
-    if (!cleanQuestion || loading) return;
+    const controller = new AbortController();
+    pdfReadRef.current = controller;
+    setPdfReading(true);
+    try {
+      const { pages, pageCount } = await readPdfPages(file, {
+        maxPages: MAX_PDF_PAGES,
+        maxCharacters: MAX_PDF_CHARACTERS,
+        signal: controller.signal
+      });
+      if (pdfReadRef.current !== controller) return;
+      if (!pages.length) {
+        setPdfError("This PDF has no selectable text. Choose a text-based PDF or run OCR first.");
+        return;
+      }
+      setChatPdf({
+        id: Symbol(),
+        name: file.name.slice(0, 255),
+        pages,
+        pageCount
+      });
+    } catch (error) {
+      if (pdfReadRef.current !== controller) return;
+      setPdfError(error.name === "PasswordException"
+        ? "This PDF is password-protected. Choose an unlocked copy."
+        : error instanceof Error && error.name === "Error"
+          ? error.message
+          : "This PDF could not be read. Try another copy.");
+    } finally {
+      if (pdfReadRef.current === controller) {
+        pdfReadRef.current = null;
+        setPdfReading(false);
+      }
+    }
+  }
+
+  async function askQuestion(text = question, pdf = null) {
+
+    const cleanQuestion = text.trim() || (pdf ? "Summarize this PDF." : "");
+
+    if (!cleanQuestion || chatRequestRef.current) return;
+    if (pdf && cleanQuestion.length > MAX_PDF_QUESTION_LENGTH) {
+      setPdfError("Keep PDF questions under 2,000 characters.");
+      return;
+    }
 
     const token = localStorage.getItem("token");
 
@@ -426,6 +515,9 @@ useEffect(() => {
 
     }
 
+    const controller = new AbortController();
+    chatRequestRef.current = controller;
+    clearChatPdf();
     setQuestion("");
 
     setLoading(true);
@@ -443,14 +535,15 @@ useEffect(() => {
     const conversationHistory = messages
       .filter((message) =>
         ["user", "assistant"].includes(message.role) &&
+        message.documentId === pdf?.id &&
         typeof message.content === "string" &&
         message.content.trim() &&
-        message.content.trim().length <= 2000
+        (pdf || message.content.trim().length <= 2000)
       )
-      .slice(-8)
+      .slice(pdf ? -4 : -8)
       .map(({ role, content }) => ({
         role,
-        content: content.trim().slice(0, 2000),
+        content: content.trim().slice(0, pdf ? 400 : 2000),
       }));
 
     setMessages((prev) => [
@@ -463,6 +556,9 @@ useEffect(() => {
 
         content: cleanQuestion,
 
+        documentId: pdf?.id,
+        pdf
+
       },
 
     ]);
@@ -470,9 +566,15 @@ useEffect(() => {
     try {
 
       const response = await axios.post(
-        `${API_URL}/api/query`,
+        `${API_URL}/api/${pdf ? "document-chat" : "query"}`,
 
-        {
+        pdf ? {
+          question: cleanQuestion,
+          name: pdf.name,
+          pageCount: pdf.pageCount,
+          pages: pdf.pages,
+          history: conversationHistory
+        } : {
 
           question: cleanQuestion,
 
@@ -493,11 +595,13 @@ useEffect(() => {
             Authorization: `Bearer ${token}`,
 
           },
+          signal: controller.signal
 
         }
 
       );
-      console.log("CHATBOT API RESPONSE:", response.data);
+      if (controller.signal.aborted) return;
+      if (!pdf) console.log("CHATBOT API RESPONSE:", response.data);
       setMessages((prev) => [
 
         ...prev,
@@ -514,15 +618,19 @@ useEffect(() => {
 
           sources: response.data.sources || [],
 
+          historyWarning: response.data.historyWarning,
+          documentId: pdf?.id
+
         },
 
       ]);
 
-      await loadHistory();
+      if (!response.data.historyWarning) await loadHistory();
 
     } catch (error) {
 
-      console.error("Question error:", error);
+      if (controller.signal.aborted) return;
+      if (!pdf) console.error("Question error:", error);
 
       if (error.response?.status === 401) {
 
@@ -546,13 +654,18 @@ useEffect(() => {
 
             "Unable to process your question.",
 
+          documentId: pdf?.id
+
         },
 
       ]);
 
     } finally {
 
-      setLoading(false);
+      if (chatRequestRef.current === controller) {
+        chatRequestRef.current = null;
+        setLoading(false);
+      }
 
     }
 
@@ -562,7 +675,7 @@ useEffect(() => {
 
     e.preventDefault();
 
-    askQuestion();
+    if (!pdfReading) askQuestion(question, chatPdf);
 
   }
 
@@ -574,6 +687,7 @@ useEffect(() => {
 
   function newChat() {
 
+    resetChatContext();
     setMessages([]);
 
     setQuestion("");
@@ -598,6 +712,8 @@ useEffect(() => {
 
   function openHistoryChat(chat) {
 
+    resetChatContext();
+    const documentId = chat.pdfName ? chat._id : undefined;
     setMessages([
 
       {
@@ -605,6 +721,8 @@ useEffect(() => {
         role: "user",
 
         content: chat.question,
+        pdfName: chat.pdfName,
+        documentId,
 
       },
 
@@ -615,6 +733,7 @@ useEffect(() => {
         content: chat.answer,
 
         sources: chat.sources || [],
+        documentId,
 
       },
 
@@ -670,6 +789,7 @@ useEffect(() => {
 
       );
 
+      resetChatContext();
       setMessages([]);
 
       setQuestion("");
@@ -1438,7 +1558,7 @@ async function openSyllabus() {
 
               : ""
 
-          }`}
+          }${chatPdf || pdfReading || pdfError ? " with-pdf-composer" : ""}`}
 
         >
 
@@ -2150,17 +2270,11 @@ const subjects =
                       >
 
                         <div className="history-item-icon">
-
-                          <img
-
-                            src={historyIcon}
-
-                            alt="History"
-
-                            className="history-icon"
-
-                          />
-
+                          {chat.pdfName ? (
+                            <PaperclipIcon />
+                          ) : (
+                            <img src={historyIcon} alt="History" className="history-icon" />
+                          )}
                         </div>
 
                         <div className="history-content">
@@ -2173,6 +2287,7 @@ const subjects =
 
                           <div className="history-date">
 
+                            {chat.pdfName && `${chat.pdfName} · `}
                             {formatDate(chat.createdAt)}
 
                           </div>
@@ -2385,25 +2500,41 @@ const subjects =
 
                         {message.role === "assistant" ? (
 
-                          <ReactMarkdown
-
-                            remarkPlugins={[remarkGfm]}
-
-                          >
-
-                            {message.content || ""}
-
-                          </ReactMarkdown>
+                          <ChatMarkdown content={message.content || ""} documentReply={Boolean(message.documentId)} />
 
                         ) : (
 
-                          message.content
+                          <>
+                            {message.pdf && (
+                              <button
+                                type="button"
+                                className="message-pdf-name"
+                                title="Use this PDF for a follow-up"
+                                aria-label={`Ask about ${message.pdf.name} again`}
+                                disabled={loading || pdfReading}
+                                onClick={() => {
+                                  setPdfError("");
+                                  setChatPdf(message.pdf);
+                                  messageInputRef.current?.focus();
+                                }}
+                              >
+                                <PaperclipIcon /> {message.pdf.name}
+                              </button>
+                            )}
+                            {message.pdfName && (
+                              <span className="message-pdf-name">
+                                <PaperclipIcon /> {message.pdfName}
+                              </span>
+                            )}
+                            {message.content}
+                          </>
 
                         )}
 
                       </div>
 
                     )}
+                    {message.historyWarning && <p role="status">{message.historyWarning}</p>}
 
 
 
@@ -2516,6 +2647,26 @@ const subjects =
 
           <div className="composer-area">
 
+            {chatPdf && (
+              <div className="composer-attachment">
+                <div className="composer-attachment-file" role="status">
+                  <PaperclipIcon />
+                  <span className="composer-attachment-name">{chatPdf.name}</span>
+                  <span className="composer-attachment-pages">
+                    {chatPdf.pages.length === chatPdf.pageCount
+                      ? `${chatPdf.pageCount} ${chatPdf.pageCount === 1 ? "page" : "pages"}`
+                      : `${chatPdf.pages.length} of ${chatPdf.pageCount} pages have text`}
+                  </span>
+                </div>
+                <button type="button" className="composer-remove-attachment" onClick={clearChatPdf} aria-label="Remove PDF">
+                  <span aria-hidden="true">×</span>
+                </button>
+                <p>Groq analyzes the extracted text. Chat history saves your question, the reply, and the filename.</p>
+              </div>
+            )}
+            {pdfReading && <p className="composer-pdf-feedback" role="status">Reading PDF…</p>}
+            {pdfError && <p className="composer-pdf-feedback composer-pdf-error" role="alert">{pdfError}</p>}
+
             <form
 
               className="composer"
@@ -2524,8 +2675,27 @@ const subjects =
 
             >
 
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                ref={pdfInputRef}
+                onChange={attachChatPdf}
+                hidden
+              />
+              <button
+                type="button"
+                className="composer-attach-button"
+                aria-label={chatPdf ? "Replace PDF" : "Attach PDF"}
+                title={chatPdf ? "Replace PDF" : "Attach PDF"}
+                disabled={loading || pdfReading}
+                onClick={() => pdfInputRef.current?.click()}
+              >
+                <span aria-hidden="true">+</span>
+              </button>
+
               <textarea
 
+                ref={messageInputRef}
                 value={question}
 
                 spellCheck
@@ -2558,25 +2728,25 @@ const subjects =
 
                 }}
 
-                placeholder="Ask anything about your college..."
+                aria-label="Chat message"
+                placeholder={chatPdf ? "Ask about this PDF…" : "Ask anything about your college..."}
 
                 rows={1}
-
-                disabled={loading}
 
               />
 
               <button
 
-                className="send-button"
+                className={chatPdf && !question.trim() ? "send-button summarize-button" : "send-button"}
 
                 type="submit"
 
-                disabled={!question.trim() || loading}
+                aria-label={chatPdf && !question.trim() ? "Summarize PDF" : "Send message"}
+                disabled={(!question.trim() && !chatPdf) || loading || pdfReading}
 
               >
 
-                ↑
+                {chatPdf && !question.trim() ? "Summarize" : "↑"}
 
               </button>
 

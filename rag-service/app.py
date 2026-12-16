@@ -2,10 +2,12 @@ import traceback
 import re
 from flask import Flask, request, jsonify
 from flask_cors import CORS
+from document_chat import document_chat
 from rag import detect_programme, retrieve_documents, generate_answer
 
 app = Flask(__name__)
 CORS(app)
+app.register_blueprint(document_chat)
 
 
 @app.get("/health")

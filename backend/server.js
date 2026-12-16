@@ -13,6 +13,7 @@ import authMiddleware from "./middleware/authMiddleware.js";
 import Chat from "./models/Chat.js";
 import syllabusRoutes from "./routes/syllabusRoutes.js";
 import placementRoutes from "./routes/placementRoutes.js";
+import createDocumentChatRouter from "./routes/documentChatRoutes.js";
 
 dotenv.config();
 
@@ -27,19 +28,25 @@ const PORT = process.env.PORT || 8003;
 const FLASK_RAG_URL =
   process.env.FLASK_RAG_URL || "http://127.0.0.1:5001";
 
-async function requestRag(question, top_k, history = [], student_profile) {
+function requestRag(question, top_k, history = [], student_profile) {
+  return requestRagService("/query", {
+    question,
+    top_k,
+    history,
+    ...(student_profile ? { student_profile } : {})
+  });
+}
+
+async function requestRagService(endpoint, payload, { headers, timeout } = {}) {
   const sendQuestion = () =>
-    fetch(`${FLASK_RAG_URL}/query`, {
+    fetch(`${FLASK_RAG_URL}${endpoint}`, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        ...headers
       },
-      body: JSON.stringify({
-        question,
-        top_k,
-        history,
-        ...(student_profile ? { student_profile } : {})
-      })
+      body: JSON.stringify(payload),
+      signal: timeout ? AbortSignal.timeout(timeout) : undefined
     });
 
   const response = await sendQuestion();
@@ -86,6 +93,7 @@ async function requestRag(question, top_k, history = [], student_profile) {
 // --------------------------------------------------
 
 app.use(cors());
+app.use("/api/document-chat", createDocumentChatRouter(requestRagService));
 app.use(express.json());
 
 app.use("/api/auth", authRoutes);

@@ -139,7 +139,7 @@ img {
 /* Thin, themed scrollbars */
 .conversation,
 .message-text pre,
-.message-text table {
+.message-table-scroll {
     scrollbar-width: thin;
     scrollbar-color: var(--border-strong) transparent;
 }
@@ -882,46 +882,95 @@ button.sidebar-item:hover {
     background: transparent;
 }
 
-/* Keep generated Markdown tables readable and evenly proportioned. */
-.message-text table {
-    display: table;
-    width: 100%;
+/* Let wide tables scroll within the chat without compressing the cells. */
+.message-table {
     max-width: 100%;
     margin: 0.9em 0;
-    border-collapse: collapse;
-    table-layout: fixed;
-    font-size: var(--fs-sm);
 }
 
-.message-text th,
-.message-text td {
-    padding: 8px 12px;
+.message-table .message-table-hint {
+    margin: 0 0 6px;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+}
+
+@media (min-width: 521px) {
+    .message-table[data-columns="3"] .message-table-hint {
+        display: none;
+    }
+}
+
+.message-table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
     border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+}
+
+.message-table table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--surface);
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+}
+
+.message-table th,
+.message-table td {
+    padding: 8px 12px;
+    border-block-end: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
     text-align: left;
     vertical-align: top;
-    white-space: normal;
     overflow-wrap: break-word;
-    word-break: normal;
-    hyphens: auto;
 }
 
-.message-text th:nth-child(1),
-.message-text td:nth-child(1) {
-    width: 22%;
+.message-table[data-columns="3"] table {
+    min-width: 28rem;
+    table-layout: fixed;
 }
 
-.message-text th:nth-child(2),
-.message-text td:nth-child(2) {
-    width: 58%;
+.message-table[data-columns="3"] thead th:first-child {
+    width: 24%;
 }
 
-.message-text th:nth-child(3),
-.message-text td:nth-child(3) {
-    width: 20%;
+.message-table[data-columns="3"] thead th:last-child {
+    width: 18%;
 }
 
-.message-text th {
+.message-table tr > :last-child {
+    border-inline-end: 0;
+}
+
+.message-table tbody tr:last-child > td {
+    border-block-end: 0;
+}
+
+.message-table th {
     background: var(--sunken);
+    font-weight: 650;
+}
+
+.message-table tbody tr:nth-child(even) td {
+    background: var(--bg);
+}
+
+.message-table-scroll-wide tr > :not(:first-child) {
+    min-width: 8rem;
+    overflow-wrap: anywhere;
+}
+
+.message-table-scroll-wide tr > :first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    min-width: 5rem;
+    border-inline-end-color: var(--border-strong);
+}
+
+.message-table-scroll-wide tbody td:first-child {
+    background: var(--surface);
     font-weight: 650;
 }
 
@@ -1115,8 +1164,125 @@ button.sidebar-item:hover {
 }
 
 .composer,
-.composer-note {
+.composer-note,
+.composer-attachment,
+.composer-pdf-feedback {
     pointer-events: auto;
+}
+
+.with-pdf-composer :is(.messages, .welcome) {
+    padding-bottom: 220px;
+}
+
+.composer-attachment,
+.composer-pdf-feedback {
+    width: min(820px, 100%);
+    margin: 0 auto 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    color: var(--text-soft);
+    font-size: var(--fs-sm);
+}
+
+.composer-attachment {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 8px;
+}
+
+.composer-attachment-file,
+.message-pdf-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.composer-attachment-file svg,
+.message-pdf-name svg {
+    flex-shrink: 0;
+}
+
+.composer-attachment-name {
+    overflow: hidden;
+    color: var(--text);
+    font-weight: 650;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.composer-attachment-pages {
+    flex-shrink: 0;
+    font-size: var(--fs-xs);
+}
+
+.composer-attachment p {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+}
+
+.composer-pdf-error {
+    background: var(--danger-soft);
+    color: var(--danger);
+}
+
+.composer-attach-button,
+.composer-remove-attachment {
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--text-soft);
+}
+
+.composer-attach-button {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 25px;
+    font-weight: 400;
+    line-height: 1;
+}
+
+.composer-remove-attachment {
+    width: 32px;
+    height: 32px;
+    font-size: 21px;
+    line-height: 1;
+}
+
+.composer-attach-button:hover:not(:disabled),
+.composer-remove-attachment:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.message-pdf-name {
+    margin: 0 0 4px;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent-ink);
+    font-size: var(--fs-xs);
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+button.message-pdf-name:hover:not(:disabled),
+.message-pdf-name:focus-visible {
+    text-decoration: underline;
 }
 
 .composer {
@@ -1125,7 +1291,7 @@ button.sidebar-item:hover {
     display: flex;
     align-items: flex-end;
     gap: 8px;
-    padding: 8px 8px 8px 18px;
+    padding: 6px;
     border: 1px solid var(--border-strong);
     border-radius: var(--r-lg);
     background: var(--surface);
@@ -1141,6 +1307,7 @@ button.sidebar-item:hover {
 
 .composer textarea {
     flex: 1;
+    min-width: 0;
     width: 100%;
     height: 40px;
     min-height: 40px;
@@ -1177,6 +1344,8 @@ button.sidebar-item:hover {
     width: 40px;
     height: 40px;
     flex: 0 0 40px;
+    margin: 0;
+    padding: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1199,6 +1368,13 @@ button.sidebar-item:hover {
 .send-button:disabled {
     opacity: 0.35;
     cursor: not-allowed;
+}
+
+.composer .summarize-button {
+    width: auto;
+    flex-basis: auto;
+    padding: 0 12px;
+    font-size: var(--fs-sm);
 }
 
 .composer-note {
@@ -1344,6 +1520,7 @@ button.sidebar-item:hover {
 
 .history-date {
     margin-top: 3px;
+    overflow-wrap: anywhere;
     color: var(--muted);
     font-size: var(--fs-xs);
 }
@@ -2116,15 +2293,7 @@ button.sidebar-item:hover {
     }
 
     .composer {
-        min-height: 52px;
-        padding: 6px 6px 6px 12px;
         border-radius: var(--r-md);
-    }
-
-    .send-button {
-        width: 38px;
-        height: 38px;
-        flex-basis: 38px;
     }
 
     .composer-note {

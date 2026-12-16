@@ -19,6 +19,12 @@ const chatSchema = new mongoose.Schema(
       required: true
     },
 
+    pdfName: {
+      type: String,
+      trim: true,
+      maxlength: 255
+    },
+
     sources: [
       {
         source: String,

@@ -183,6 +183,7 @@ Open the URL printed by Vite, usually `http://localhost:5173`.
 | Variable | Purpose |
 |---|---|
 | `GROQ_API_KEY` | Groq API access |
+| `RAG_DOCUMENT_TOKEN` | Shared secret for the PDF chat endpoint |
 | `GOOGLE_API_KEY` | Google Gemini API access |
 | `CHROMA_PATH` | Directory for the generated vector database |
 | `COLLECTION_NAME` | ChromaDB collection name |
@@ -197,6 +198,7 @@ Open the URL printed by Vite, usually `http://localhost:5173`.
 | `JWT_SECRET` | Secret used to sign authentication tokens |
 | `PORT` | Express server port |
 | `FLASK_RAG_URL` | URL of the RAG service |
+| `RAG_DOCUMENT_TOKEN` | Same PDF chat secret as the RAG service |
 
 ### Frontend
 
@@ -205,6 +207,14 @@ Open the URL printed by Vite, usually `http://localhost:5173`.
 | `VITE_API_URL` | Public or local Express backend URL |
 
 > Never commit `.env` files, API keys, database credentials, or private college documents.
+
+## Chat with a PDF
+
+Set the same random `RAG_DOCUMENT_TOKEN` in the backend and RAG service environments. For local setup, generate one with `openssl rand -hex 32` and add it to both `.env` files. Restart both services after changing their environments.
+
+Use the **+** button in the chat composer to attach a PDF. Select **Summarize** or type a question and send it. Sending clears the attachment from the composer. Select the filename in your sent message to ask another question about the same PDF. College AI reads selectable text in the browser and sends it to Groq when you submit. Your chat history saves each question and answer with its filename and page references. The attachment itself stays in the current session. To ask new questions about a PDF after reopening a saved reply, attach the file again.
+
+Attach one text-based PDF at a time, up to 10 MB, 30 pages, and 24,000 extracted characters. Scan-only documents need OCR before upload.
 
 ---
 

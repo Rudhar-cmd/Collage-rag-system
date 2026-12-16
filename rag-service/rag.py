@@ -1492,8 +1492,10 @@ Answer the student's question now.
     flush=True
     )
 
-    content = response.content
+    return answer_text(response.content)
 
+
+def answer_text(content):
     if isinstance(content, str):
         return content
 

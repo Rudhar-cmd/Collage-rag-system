@@ -843,8 +843,13 @@
   display: grid;
   gap: 18px;
   margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
+}
+
+.placement-generated-heading {
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
 }
 
 .placement-generated-heading .placement-eyebrow {
@@ -889,22 +894,14 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  counter-reset: practice-question;
 }
 
 .placement-question-list li {
-  padding: 13px;
+  padding: 14px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
-  counter-increment: practice-question;
-}
-
-.placement-question-list li > span,
-.placement-question-list li > small {
-  display: block;
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
 }
 
 .placement-question-list .placement-question-topic {
@@ -929,34 +926,59 @@
   line-height: 1.55;
 }
 
-.placement-question-list li > p {
-  margin: 9px 0 0;
+.placement-question-prompt {
+  margin: 0;
   color: var(--text);
   font-size: var(--fs-sm);
+  font-weight: 600;
   line-height: 1.55;
 }
 
-.placement-question-list li > small {
-  margin-top: 8px;
-  line-height: 1.5;
+.placement-question-prompt:not(:first-child) {
+  margin-top: 9px;
 }
 
-.placement-question-list details {
-  margin-top: 10px;
+.placement-question-answer {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
   color: var(--text-soft);
-  font-size: var(--fs-xs);
 }
 
-.placement-question-list summary {
-  width: fit-content;
-  color: var(--accent);
+.placement-question-answer[open] {
+  background: var(--accent-soft);
+}
+
+.placement-question-answer summary {
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--accent-ink);
   cursor: pointer;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 
-.placement-question-list details > p {
-  margin: 7px 0 0;
-  line-height: 1.55;
+.placement-question-answer summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.placement-question-answer .placement-answer-hide,
+.placement-question-answer[open] .placement-answer-show {
+  display: none;
+}
+
+.placement-question-answer[open] .placement-answer-hide {
+  display: inline;
+}
+
+.placement-question-answer > p {
+  margin: 0;
+  padding: 0 12px 12px;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.65;
 }
 
 .placement-prep-card {
